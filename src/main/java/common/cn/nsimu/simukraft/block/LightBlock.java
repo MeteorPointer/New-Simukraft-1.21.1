@@ -21,7 +21,7 @@ import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * NSUK 灯块：右键播放灯块语音，并用地质锤文本框逐字显示台词。
+ * NSUK 灯块：玩家首次右键时授予成就、播放语音并逐字显示台词。
  */
 public final class LightBlock extends Block {
     static final ResourceLocation TALKING_LIGHT_ADVANCEMENT =
@@ -38,7 +38,8 @@ public final class LightBlock extends Block {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (level instanceof ServerLevel && player instanceof ServerPlayer serverPlayer) {
+        if (level instanceof ServerLevel && player instanceof ServerPlayer serverPlayer
+                && grantTalkingLightAdvancement(serverPlayer)) {
             level.playSound(null, pos, ModSoundEvents.LIGHT_USE.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
             try {
                 GeologicalSurveyHintService.sendTypewriter(
@@ -48,22 +49,22 @@ public final class LightBlock extends Block {
             } catch (LinkageError error) {
                 serverPlayer.sendSystemMessage(Component.translatable(LightBlockSpeech.KEY));
             }
-            grantTalkingLightAdvancement(serverPlayer);
         }
         return InteractionResult.sidedSuccess(level.isClientSide());
     }
 
-    static void grantTalkingLightAdvancement(ServerPlayer player) {
+    // 以服务端成就进度保证同一玩家只触发一次灯箱语音和台词。
+    static boolean grantTalkingLightAdvancement(ServerPlayer player) {
         if (player.getServer() == null) {
-            return;
+            return false;
         }
         AdvancementHolder advancement = player.getServer().getAdvancements().get(TALKING_LIGHT_ADVANCEMENT);
         if (advancement == null) {
-            return;
+            return false;
         }
         if (player.getAdvancements().getOrStartProgress(advancement).isDone()) {
-            return;
+            return false;
         }
-        player.getAdvancements().award(advancement, TALKING_LIGHT_CRITERION);
+        return player.getAdvancements().award(advancement, TALKING_LIGHT_CRITERION);
     }
 }
