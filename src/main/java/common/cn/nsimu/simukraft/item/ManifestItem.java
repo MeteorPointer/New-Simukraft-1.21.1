@@ -6,12 +6,12 @@ import common.cn.nsimu.simukraft.building.BuildingStructureService;
 import common.cn.nsimu.simukraft.building.BuildingTaskData;
 import common.cn.nsimu.simukraft.job.CitizenEmploymentService;
 import common.cn.nsimu.simukraft.material.GenericContainerAccess;
+import common.cn.nsimu.simukraft.material.WorkContainerService;
 import common.cn.nsimu.simukraft.network.manifest.ManifestHeldOpenResponsePacket;
 import common.cn.nsimu.simukraft.network.toast.InfoToastService;
 import common.cn.nsimu.simukraft.registry.ModBlocks;
 import common.cn.nsimu.simukraft.storage.SimuSqliteStorage;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -318,7 +318,7 @@ public final class ManifestItem extends ItemNameBlockItem {
     }
 
     private static Map<String, Integer> countAdjacentContainerItems(ServerLevel level, BlockPos buildBoxPos) {
-        return countContainerItems(level, adjacentContainers(level, buildBoxPos));
+        return countContainerItems(level, WorkContainerService.adjacentContainers(level, buildBoxPos));
     }
 
     private static Map<String, Integer> countContainerItems(ServerLevel level, Iterable<BlockPos> containerPositions) {
@@ -337,18 +337,6 @@ public final class ManifestItem extends ItemNameBlockItem {
             }
         }
         return items;
-    }
-
-    private static Set<BlockPos> adjacentContainers(ServerLevel level, BlockPos buildBoxPos) {
-        Set<BlockPos> positions = new LinkedHashSet<>();
-        for (Direction direction : Direction.values()) {
-            BlockPos adjacentPos = buildBoxPos.relative(direction);
-            if (!GenericContainerAccess.isContainer(level, adjacentPos)) {
-                continue;
-            }
-            positions.add(GenericContainerAccess.canonicalContainerPos(level, adjacentPos));
-        }
-        return positions;
     }
 
     private static void writeMaterials(@Nonnull CompoundTag tag, @Nonnull Map<String, Integer> materials, @Nonnull Map<String, Integer> availableMaterials) {

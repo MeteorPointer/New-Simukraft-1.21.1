@@ -24,6 +24,8 @@ public final class ModSoundEvents {
     public static final DeferredHolder<SoundEvent, SoundEvent> MONEY_COLLECT = registerSound("money.collect");
     // MAIL_TUTORIAL_VOICE：邮件教程逐字弹出文字时的说话音。
     public static final DeferredHolder<SoundEvent, SoundEvent> MAIL_TUTORIAL_VOICE = registerSound("ui.mail_tutorial.voice");
+    // MAIL_RECEIVE：收到未读新邮件时在客户端播放的提示音。
+    public static final DeferredHolder<SoundEvent, SoundEvent> MAIL_RECEIVE = registerSound("ui.mail.receive");
     public static final DeferredHolder<SoundEvent, SoundEvent> CONSTRUCTION_COMPLETE = registerSound("construction.complete");
     public static final DeferredHolder<SoundEvent, SoundEvent> NPC_HURT_MALE = registerSound("npc.hurt.male");
     public static final DeferredHolder<SoundEvent, SoundEvent> NPC_HURT_FEMALE = registerSound("npc.hurt.female");

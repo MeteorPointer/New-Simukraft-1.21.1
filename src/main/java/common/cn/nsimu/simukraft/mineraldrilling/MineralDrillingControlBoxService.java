@@ -1,6 +1,7 @@
 package common.cn.nsimu.simukraft.mineraldrilling;
 
 import common.cn.nsimu.simukraft.building.*;
+import common.cn.nsimu.simukraft.building.controlbox.ControlBoxRemovalSupport;
 import common.cn.nsimu.simukraft.citizen.CitizenData;
 import common.cn.nsimu.simukraft.city.CityService;
 import common.cn.nsimu.simukraft.job.CitizenEmploymentService;
@@ -307,9 +308,8 @@ public final class MineralDrillingControlBoxService {
             Containers.dropContents(level, boxPos, data.inventory());
         }
         manager.remove(boxPos);
-        if (building != null) {
-            PlacedBuildingService.unregister(level, building.buildingId());
-        }
+        // 钻井平台上也可能放多个控制箱，settle 会先确认这是不是最后一个。
+        ControlBoxRemovalSupport.settle(level, boxPos, building, ModBlocks.MINERAL_DRILLING_CONTROL_BOX.get());
     }
 
     /**
@@ -319,15 +319,16 @@ public final class MineralDrillingControlBoxService {
         if (level == null || boxPos == null) {
             return null;
         }
+        List<PlacedBuildingRecord> candidates = new ArrayList<>();
         for (PlacedBuildingRecord record : PlacedBuildingService.getBuildings(level)) {
             if (!isIndustrialCategory(record.category()) || !inside(record, boxPos) || !isDrillingPlatform(record)) {
                 continue;
             }
             if (containsDrillingControlBox(record, boxPos)) {
-                return record;
+                candidates.add(record);
             }
         }
-        return null;
+        return ControlBoxRemovalSupport.resolveOwner(boxPos, candidates);
     }
 
     /**

@@ -147,6 +147,24 @@ public final class PlacedBuildingService {
         return null;
     }
 
+    /**
+     * findAllContainedPos: 所有包围盒包含该坐标的建筑。
+     * <p>两栋楼可以重叠，同一个坐标可能同时落在多个包围盒里。需要判断"这个方块属于哪一栋"的调用方
+     * （典型是控制箱）不能用 {@link #findByContainedPos} 拿第一个就完事，得先拿到全部候选再挑。
+     */
+    public static List<PlacedBuildingRecord> findAllContainedPos(ServerLevel level, BlockPos pos) {
+        if (level == null || pos == null) {
+            return List.of();
+        }
+        List<PlacedBuildingRecord> matches = new ArrayList<>();
+        for (PlacedBuildingRecord record : getBuildings(level)) {
+            if (isInside(pos, record.minPos(), record.maxPos())) {
+                matches.add(record);
+            }
+        }
+        return List.copyOf(matches);
+    }
+
     public static PlacedBuildingRecord findByContainedPosAndCategory(ServerLevel level, BlockPos pos, String... categories) {
         if (level == null || pos == null || categories == null || categories.length == 0) {
             return null;
@@ -222,7 +240,7 @@ public final class PlacedBuildingService {
                             poiInstances,
                             record.unitDefinitions(),
                             record.unitInstances()
-                    ).withDistrictId(record.districtId()));
+                    ).withDistrictId(record.districtId()).withControlBox(record.controlBoxPos()));
                 }
             }
             if (poiInstances.stream().noneMatch(instance -> instance.poiType() == common.cn.nsimu.simukraft.city.poi.CityPoiType.MEDICAL)) {
@@ -234,7 +252,8 @@ public final class PlacedBuildingService {
                             record.buildingFileName(), record.displayName(), record.amount(), record.structureFileName(),
                             record.facing(), record.worldOrigin(), record.structureAnchor(), record.minPos(), record.maxPos(),
                             record.completedAt(), record.blocks(), record.poiDefinitions(), poiInstances,
-                            record.unitDefinitions(), record.unitInstances()).withDistrictId(record.districtId()));
+                            record.unitDefinitions(), record.unitInstances())
+                            .withDistrictId(record.districtId()).withControlBox(record.controlBoxPos()));
                 }
             }
             for (BuildingPoiInstance poi : poiInstances) {
@@ -272,7 +291,8 @@ public final class PlacedBuildingService {
                     record.amount(), record.structureFileName(), record.facing(),
                     record.worldOrigin(), record.structureAnchor(), record.minPos(),
                     record.maxPos(), record.completedAt(), record.blocks(),
-                    record.poiDefinitions(), record.poiInstances(), unitDefs, rebuilt).withDistrictId(record.districtId()));
+                    record.poiDefinitions(), record.poiInstances(), unitDefs, rebuilt)
+                    .withDistrictId(record.districtId()).withControlBox(record.controlBoxPos()));
             anyChanged = true;
         }
         if (anyChanged) {

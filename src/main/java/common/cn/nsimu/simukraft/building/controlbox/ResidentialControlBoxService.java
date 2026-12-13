@@ -34,10 +34,17 @@ public final class ResidentialControlBoxService {
 
     /**
      * onRemoved：控制箱被移除时清理住户、停用POI并注销建筑记录。
+     * <p>楼里还有别的住宅控制箱时不驱逐住户：楼还在，人还住着。
      */
     public static void onRemoved(ServerLevel level, BlockPos boxPos) {
         PlacedBuildingRecord building = resolveBuilding(level, boxPos);
         if (building == null) return;
+        ControlBoxRemovalSupport.RemovalDecision decision =
+                ControlBoxRemovalSupport.decide(level, boxPos, building, ModBlocks.RESIDENTIAL_CONTROL_BOX.get());
+        if (!decision.releaseBuilding()) {
+            ControlBoxRemovalSupport.keep(level, building, decision);
+            return;
+        }
         CityPoiManager poiManager = CityPoiManager.get(level);
         CitizenManager citizenManager = CitizenManager.get(level);
         // 收集该建筑所有住宅POI的ID
@@ -55,10 +62,8 @@ public final class ResidentialControlBoxService {
                     common.cn.nsimu.simukraft.city.DistrictOwnershipSync.applyCitizen(level, citizen);
                     CitizenService.save(level, citizen.uuid());
                 });
-        // 停用所有住宅POI
-        residentialPoiIds.forEach(poiManager::deactivatePoi);
-        // 注销建筑记录
-        PlacedBuildingService.unregister(level, building.buildingId());
+        // 停用所有住宅POI 并注销建筑记录（release 内部按 poiInstances 逐个停用）
+        ControlBoxRemovalSupport.release(level, building);
     }
 
     public static ResidentialControlBoxView buildView(ServerLevel level, BlockPos controlBoxPos) {
@@ -288,7 +293,7 @@ public final class ResidentialControlBoxService {
                 mergePoiInstances(building.poiInstances(), bedPoiInstances),
                 building.unitDefinitions(),
                 building.unitInstances()
-        ).withDistrictId(building.districtId()));
+        ).withDistrictId(building.districtId()).withControlBox(building.controlBoxPos()));
         return repaired;
     }
 

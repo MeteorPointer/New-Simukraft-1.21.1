@@ -23,6 +23,12 @@
       "simukraft:ui/city_core_open"
     ]
   },
+  "ui.mail.receive": {
+    "subtitle": "simukraft.subtitle.mail.receive",
+    "sounds": [
+      "simukraft:ui/mail_receive"
+    ]
+  },
   "block.farmland_box.place": {
     "subtitle": "simukraft.subtitle.farmland_box.place",
     "sounds": [

@@ -13,19 +13,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 建筑库 v2：把 placed_building_blocks 按栋折成 blocks_payload。
- * <p>按栋独立提交，中断后下次开库从 blocks_format=0 的栋接着转，避免整库一把事务在盘满时滚回去。
+ * 建筑库的整条迁移链，按 {@code PRAGMA user_version} 递进。
+ * <ul>
+ *   <li>v2：把 {@code placed_building_blocks} 按栋折成 {@code blocks_payload}。</li>
+ *   <li>v3：补 {@code district_id}。</li>
+ *   <li>v4：补 {@code control_box_x/y/z}，记录主控制箱位置。</li>
+ * </ul>
+ * <p>每一步都是"缺什么补什么"的幂等操作，所以不做版本分支，只按 {@link #VERSION} 一次补齐；
+ * 中途失败下次开库会从断点重来（折叠按栋独立提交）。
  */
 final class BuildingStructureMigrations {
-    static final int VERSION = 3;
+    static final int VERSION = 4;
 
     private BuildingStructureMigrations() {
     }
 
     /**
-     * upgradeToV2: 给旧档补列、按栋折叠、删掉方块表。已经是 v2 则立即返回。
+     * upgrade: 给旧档补列、按栋折叠、删掉方块表。已经是 {@link #VERSION} 则立即返回。
      */
-    static void upgradeToV2(SqliteConnectionPool connections) throws SQLException {
+    static void upgrade(SqliteConnectionPool connections) throws SQLException {
         connections.checkpoint();
         try (Connection connection = connections.borrow()) {
             if (readUserVersion(connection) >= VERSION) {
@@ -33,6 +39,7 @@ final class BuildingStructureMigrations {
             }
             addPayloadColumns(connection);
             addColumnIfMissing(connection, "placed_buildings", "district_id", "TEXT");
+            addControlBoxColumns(connection);
             foldAllBuildings(connection, connections);
             dropLegacyBlockTable(connection);
             writeUserVersion(connection, VERSION);
@@ -45,6 +52,15 @@ final class BuildingStructureMigrations {
         addColumnIfMissing(connection, "placed_buildings", "blocks_format", "INTEGER NOT NULL DEFAULT 0");
         addColumnIfMissing(connection, "placed_buildings", "blocks_payload", "BLOB");
         addColumnIfMissing(connection, "placed_buildings", "block_count", "INTEGER NOT NULL DEFAULT 0");
+    }
+
+    /**
+     * addControlBoxColumns: 主控制箱坐标，三列同时有值才算有效，否则按 NULL 处理（旧存档的常态）。
+     */
+    private static void addControlBoxColumns(Connection connection) throws SQLException {
+        addColumnIfMissing(connection, "placed_buildings", "control_box_x", "INTEGER");
+        addColumnIfMissing(connection, "placed_buildings", "control_box_y", "INTEGER");
+        addColumnIfMissing(connection, "placed_buildings", "control_box_z", "INTEGER");
     }
 
     private static void foldAllBuildings(Connection connection, SqliteConnectionPool connections) throws SQLException {

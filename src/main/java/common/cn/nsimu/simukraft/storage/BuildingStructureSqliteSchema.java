@@ -48,9 +48,9 @@ public final class BuildingStructureSqliteSchema {
             throw new IllegalStateException("Failed to initialize building structure SQLite database", exception);
         }
         try {
-            BuildingStructureMigrations.upgradeToV2(connections);
+            BuildingStructureMigrations.upgrade(connections);
         } catch (SQLException exception) {
-            throw new IllegalStateException("Failed to migrate building structure SQLite database to v2", exception);
+            throw new IllegalStateException("Failed to migrate building structure SQLite database to v" + BuildingStructureMigrations.VERSION, exception);
         }
     }
 
@@ -67,7 +67,8 @@ public final class BuildingStructureSqliteSchema {
                     + "min_x INTEGER NOT NULL, min_y INTEGER NOT NULL, min_z INTEGER NOT NULL, max_x INTEGER NOT NULL, "
                     + "max_y INTEGER NOT NULL, max_z INTEGER NOT NULL, completed_at INTEGER NOT NULL, "
                     + "blocks_format INTEGER NOT NULL DEFAULT " + BuildingVoxelCodec.FORMAT_V1 + ", "
-                    + "blocks_payload BLOB, block_count INTEGER NOT NULL DEFAULT 0)");
+                    + "blocks_payload BLOB, block_count INTEGER NOT NULL DEFAULT 0, "
+                    + "control_box_x INTEGER, control_box_y INTEGER, control_box_z INTEGER)");
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS placed_building_pois(building_id TEXT NOT NULL, poi_key TEXT NOT NULL, "
                     + "poi_type TEXT NOT NULL, capacity INTEGER NOT NULL, world_x INTEGER NOT NULL, world_y INTEGER NOT NULL, "
                     + "world_z INTEGER NOT NULL, PRIMARY KEY(building_id, poi_key), "

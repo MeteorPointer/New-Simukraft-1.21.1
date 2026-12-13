@@ -16,18 +16,11 @@ import net.minecraft.util.FormattedCharSequence;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-
-/**
- * 邮件正文区域：市民和城市标签是类似聊天软件的气泡对话，系统标签是左侧列表加右侧正文。
- *
- * <p>布局只在数据版本或窗口尺寸变化时重算，渲染时复用。
- */
 final class MailContentView {
     private static final ResourceLocation CHAT_BUBBLE = MailScreenLayout.texture("chattxt.png");
     private static final ResourceLocation SYSTEM_ICON = MailScreenLayout.texture("mail_system_icon.png");
     private static final ResourceLocation CITY_ICON = MailScreenLayout.texture("mail_city_icon.png");
     private static final int BUBBLE_TEXTURE_SIZE = 128;
-    // 贴图里绿色气泡占 x 3..64，灰色气泡占 x 65..126，两者高度都是 0..62。
     private static final int OUTGOING_U = 3;
     private static final int INCOMING_U = 65;
     private static final int BUBBLE_REGION_WIDTH = 62;

@@ -4,6 +4,7 @@ import common.cn.nsimu.simukraft.building.BuildingCatalog;
 import common.cn.nsimu.simukraft.building.BuildingIntegrityService;
 import common.cn.nsimu.simukraft.building.PlacedBuildingRecord;
 import common.cn.nsimu.simukraft.building.PlacedBuildingService;
+import common.cn.nsimu.simukraft.building.controlbox.ControlBoxRemovalSupport;
 import common.cn.nsimu.simukraft.citizen.CitizenData;
 import common.cn.nsimu.simukraft.citizen.CitizenService;
 import common.cn.nsimu.simukraft.economy.EconomyService;
@@ -151,16 +152,27 @@ public final class CommercialControlBoxService {
         fireWorker(level, boxPos);
         CommercialBoxManager.get(level).remove(boxPos);
         CommercialStockService.removeBox(level, boxPos);
-        if (building != null) {
-            PlacedBuildingService.unregister(level, building.buildingId());
-        }
+        // 楼里还有别的商业控制箱就只清本箱数据，最后一个才注销整栋登记。
+        ControlBoxRemovalSupport.settle(level, boxPos, building, ModBlocks.COMMERCIAL_CONTROL_BOX.get());
     }
 
     /**
      * resolveBuilding: 解析商业控制箱所属商业建筑。
      */
     public static PlacedBuildingRecord resolveBuilding(ServerLevel level, BlockPos boxPos) {
-        return PlacedBuildingService.findByContainedPosAndCategory(level, boxPos, "commercial", "commerce");
+        // 商铺可能和别的建筑重叠，按登记过的主控制箱坐标定归属。
+        return ControlBoxRemovalSupport.resolveOwner(boxPos,
+                PlacedBuildingService.findAllContainedPos(level, boxPos).stream()
+                        .filter(record -> isCommercialCategory(record.category()))
+                        .toList());
+    }
+
+    /**
+     * isCommercialCategory: 兼容当前与旧存档中的商业分类名称。
+     */
+    private static boolean isCommercialCategory(String category) {
+        String normalized = category == null ? "" : category.toLowerCase(Locale.ROOT);
+        return "commercial".equals(normalized) || "commerce".equals(normalized);
     }
 
     /**

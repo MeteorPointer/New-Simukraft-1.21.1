@@ -2,6 +2,8 @@ package client.cn.nsimu.simukraft.client.mail;
 
 import client.cn.nsimu.simukraft.client.city.map.SimuMapManager;
 import client.cn.nsimu.simukraft.client.city.map.SimuMapRegion;
+import client.cn.nsimu.simukraft.client.compat.ime.ImeCandidateAnchor;
+import client.cn.nsimu.simukraft.client.compat.ime.ImeTextInputHost;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -32,7 +34,7 @@ import java.util.Map;
  * 邮件界面：左侧是分类列表（一行一个分类，只画图标，未读换成来信图标）和它自己的滑动条，
  * 中间按分类显示聊天气泡或系统邮件列表与正文，右侧是发件方名片和地图，底部是回复输入。
  */
-public final class MailScreen extends Screen {
+public final class MailScreen extends Screen implements ImeTextInputHost {
     private static final ResourceLocation BACKGROUND = MailScreenLayout.texture("mail_background.png");
     private static final ResourceLocation[] TAB_ICONS = {
             MailScreenLayout.texture("mail_citizen_icon.png"), MailScreenLayout.texture("mail_system_icon.png"),
@@ -60,6 +62,8 @@ public final class MailScreen extends Screen {
             MailScreenLayout.texture("mail_close.png")
     };
     private static final double MAP_BLOCK_SCALE = 0.36D;
+    // 名片文字以 3x 界面缩放为基准字号：3x 时行数与名片框正好贴合，更高缩放按比例缩小才不会撑出框。
+    private static final double INFO_TEXT_REFERENCE_SCALE = 3.0D;
     private static final int TEXT_DARK = 0xFF17282B;
     private static final int TEXT_MUTED = 0xFF5B6E71;
     private static final int CATEGORY_SELECTED = 0x552D8C8C;
@@ -228,43 +232,85 @@ public final class MailScreen extends Screen {
 
     private void drawInfoPanel(GuiGraphics graphics) {
         int[] panel = layout.rect(MailScreenLayout.INFO);
+        float textScale = infoTextScale();
+        int innerWidth = panel[2] - 12;
+        // 折行宽度按未缩放字号计算，乘回 textScale 才是实际占位宽度。
+        int wrapWidth = Math.max(1, Math.round(innerWidth / textScale));
         int x = panel[0] + 6;
         int y = panel[1] + 6;
-        int innerWidth = panel[2] - 12;
-        graphics.drawString(font, Component.translatable("screen.simukraft.mail.info.title").withStyle(ChatFormatting.BOLD),
-                x, y, TEXT_MUTED, false);
-        y += font.lineHeight + 6;
+        drawInfoText(graphics, Component.translatable("screen.simukraft.mail.info.title").withStyle(ChatFormatting.BOLD),
+                x, y, TEXT_MUTED, textScale);
+        y += Math.round((font.lineHeight + 6) * textScale);
         String key = infoKey();
         MailContactData contact = MailClientState.contact(key);
         MailScreenLayout.enableScissor(graphics, panel);
         if (contact == null) {
-            for (FormattedCharSequence line : font.split(Component.translatable("screen.simukraft.mail.info.none"), innerWidth)) {
-                graphics.drawString(font, line, x, y, TEXT_MUTED, false);
-                y += font.lineHeight + 2;
+            int step = Math.round((font.lineHeight + 2) * textScale);
+            for (FormattedCharSequence line : font.split(Component.translatable("screen.simukraft.mail.info.none"), wrapWidth)) {
+                drawInfoText(graphics, line, x, y, TEXT_MUTED, textScale);
+                y += step;
             }
             graphics.disableScissor();
             return;
         }
+        // 头像保持 GUI 像素尺寸，只缩文字，避免皮肤脸被非整数倍缩放糊掉。
         int avatar = Math.max(16, Math.min(32, panel[3] / 9));
         graphics.fill(x - 1, y - 1, x + avatar + 1, y + avatar + 1, 0xFF2F4C50);
         MailContentView.drawContactAvatar(graphics, key, x, y, avatar);
         int titleX = x + avatar + 6;
         List<FormattedCharSequence> title = font.split(contact.title().copy().withStyle(ChatFormatting.BOLD),
-                Math.max(20, innerWidth - avatar - 6));
-        int titleY = y + Math.max(0, (avatar - title.size() * (font.lineHeight + 1)) / 2);
+                Math.max(20, Math.round((innerWidth - avatar - 6) / textScale)));
+        int titleStep = Math.round((font.lineHeight + 1) * textScale);
+        int titleY = y + Math.max(0, (avatar - title.size() * titleStep) / 2);
         for (FormattedCharSequence line : title) {
-            graphics.drawString(font, line, titleX, titleY, TEXT_DARK, false);
-            titleY += font.lineHeight + 1;
+            drawInfoText(graphics, line, titleX, titleY, TEXT_DARK, textScale);
+            titleY += titleStep;
         }
         y += avatar + 8;
         graphics.fill(x, y - 4, x + innerWidth, y - 3, 0x5526383A);
+        int lineStep = Math.round((font.lineHeight + 3) * textScale);
         for (Component line : contact.lines()) {
-            for (FormattedCharSequence wrapped : font.split(line, innerWidth)) {
-                graphics.drawString(font, wrapped, x, y, TEXT_DARK, false);
-                y += font.lineHeight + 3;
+            for (FormattedCharSequence wrapped : font.split(line, wrapWidth)) {
+                drawInfoText(graphics, wrapped, x, y, TEXT_DARK, textScale);
+                y += lineStep;
             }
         }
         graphics.disableScissor();
+    }
+
+    /**
+     * infoTextScale: 名片文字相对当前界面缩放的倍率。3x 及以下保持原字号，更高时按 3x 的字号等比缩小。
+     */
+    private static float infoTextScale() {
+        Minecraft minecraft = Minecraft.getInstance();
+        double guiScale = minecraft == null ? 1.0D : minecraft.getWindow().getGuiScale();
+        return (float) Math.min(1.0D, INFO_TEXT_REFERENCE_SCALE / Math.max(1.0D, guiScale));
+    }
+
+    /** drawInfoText: 以左上角为锚点按倍率画一行文字；倍率为 1 时走原版路径，低缩放下的排版完全不变。 */
+    private void drawInfoText(GuiGraphics graphics, Component text, int x, int y, int color, float scale) {
+        if (scale >= 1.0F) {
+            graphics.drawString(font, text, x, y, color, false);
+            return;
+        }
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0.0F);
+        graphics.pose().scale(scale, scale, 1.0F);
+        graphics.drawString(font, text, 0, 0, color, false);
+        graphics.pose().popPose();
+    }
+
+    /** drawInfoText: 已折行的文字版本，缩放路径与上面一致。 */
+    private void drawInfoText(GuiGraphics graphics, FormattedCharSequence text, int x, int y, int color, float scale) {
+        if (scale >= 1.0F) {
+            graphics.drawString(font, text, x, y, color, false);
+            return;
+        }
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0.0F);
+        graphics.pose().scale(scale, scale, 1.0F);
+        graphics.drawString(font, text, 0, 0, color, false);
+        graphics.pose().popPose();
     }
 
     private void drawInput(GuiGraphics graphics) {
@@ -284,18 +330,29 @@ public final class MailScreen extends Screen {
                     ? Component.translatable("screen.simukraft.mail.input.no_target")
                     : Component.translatable("screen.simukraft.mail.input.reply_to", contact == null ? Component.literal("?") : contact.title());
             graphics.drawString(font, hint, input[0] + 8, textY, TEXT_MUTED, false);
+            ImeCandidateAnchor.moveTo(input[0] + 8, input[1] + input[3]);
         } else {
             String text = draft.toString();
             int available = input[2] - 16;
             // 文字超出输入框时只显示末尾，光标始终可见。
             String visible = font.width(text) <= available ? text : font.plainSubstrByWidth(text, available, true);
             graphics.drawString(font, visible, input[0] + 8, textY, TEXT_DARK, false);
+            int caretX = input[0] + 8 + font.width(visible) + 1;
+            // 候选框跟着光标走，否则中文输入法的选词框会停在窗口左上角。
+            ImeCandidateAnchor.moveTo(caretX, input[1] + input[3]);
             if ((System.currentTimeMillis() / 500L) % 2L == 0L) {
-                int caretX = input[0] + 8 + font.width(visible) + 1;
                 graphics.fill(caretX, textY - 1, caretX + 1, textY + font.lineHeight, TEXT_DARK);
             }
         }
         graphics.disableScissor();
+    }
+
+    /**
+     * hasTextInput: 市民和城市标签有回复框，系统标签只能读。
+     */
+    @Override
+    public boolean hasTextInput() {
+        return category().allowsReply();
     }
 
     private void drawTooltips(GuiGraphics graphics, int mouseX, int mouseY) {

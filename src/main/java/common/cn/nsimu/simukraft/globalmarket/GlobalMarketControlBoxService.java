@@ -1,6 +1,7 @@
 package common.cn.nsimu.simukraft.globalmarket;
 
 import common.cn.nsimu.simukraft.building.*;
+import common.cn.nsimu.simukraft.building.controlbox.ControlBoxRemovalSupport;
 import common.cn.nsimu.simukraft.citizen.CitizenData;
 import common.cn.nsimu.simukraft.citizen.CitizenTeleportService;
 import common.cn.nsimu.simukraft.economy.EconomyService;
@@ -66,8 +67,7 @@ public final class GlobalMarketControlBoxService {
         if (!isControlBox(level, boxPos)) {
             return null;
         }
-        PlacedBuildingRecord building = PlacedBuildingService.findByContainedPos(level, boxPos);
-        return PublicBuildingTypes.isGlobalMarket(building) ? building : null;
+        return findMarketBuilding(level, boxPos);
     }
 
     /**
@@ -156,20 +156,31 @@ public final class GlobalMarketControlBoxService {
         }
         PlacedBuildingRecord building = findMarketBuilding(level, boxPos);
         fireWorker(level, boxPos);
-        if (building != null && building.buildingId() != null) {
-            prepareWarehouse(level, building);
-            GlobalMarketWarehouseService.dropAll(level, building.buildingId(), boxPos);
-            if (building.cityId() != null && !hasAnotherMarket(level, building.cityId(), building.buildingId())) {
-                GlobalMarketWarehouseService.dropLegacy(level, building.cityId(), boxPos);
-            }
-            GlobalMarketService.removeBuildingListings(level, building.buildingId());
-            PlacedBuildingService.unregister(level, building.buildingId());
+        if (building == null || building.buildingId() == null) {
+            return;
         }
+        // 仓库和挂牌属于整栋楼，不能跟着"拆掉其中一个控制箱"一起掉，先确认这是不是最后一个。
+        ControlBoxRemovalSupport.RemovalDecision decision =
+                ControlBoxRemovalSupport.decide(level, boxPos, building, ModBlocks.GLOBAL_MARKET_CONTROL_BOX.get());
+        if (!decision.releaseBuilding()) {
+            ControlBoxRemovalSupport.keep(level, building, decision);
+            return;
+        }
+        prepareWarehouse(level, building);
+        GlobalMarketWarehouseService.dropAll(level, building.buildingId(), boxPos);
+        if (building.cityId() != null && !hasAnotherMarket(level, building.cityId(), building.buildingId())) {
+            GlobalMarketWarehouseService.dropLegacy(level, building.cityId(), boxPos);
+        }
+        GlobalMarketService.removeBuildingListings(level, building.buildingId());
+        ControlBoxRemovalSupport.release(level, building);
     }
 
     private static PlacedBuildingRecord findMarketBuilding(ServerLevel level, BlockPos boxPos) {
-        PlacedBuildingRecord building = PlacedBuildingService.findByContainedPos(level, boxPos);
-        return PublicBuildingTypes.isGlobalMarket(building) ? building : null;
+        // 市场可能和别的公共建筑重叠，按登记过的主控制箱坐标定归属。
+        return ControlBoxRemovalSupport.resolveOwner(boxPos,
+                PlacedBuildingService.findAllContainedPos(level, boxPos).stream()
+                        .filter(PublicBuildingTypes::isGlobalMarket)
+                        .toList());
     }
 
     private static boolean isLegacyOwner(ServerLevel level, PlacedBuildingRecord building) {

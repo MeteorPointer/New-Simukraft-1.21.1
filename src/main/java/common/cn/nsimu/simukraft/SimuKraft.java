@@ -194,6 +194,9 @@ public final class SimuKraft {
     private void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
         if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level) {
             CitizenNavigationService.invalidate(level, event.getPos());
+            // 控制箱落下时把它记成所在建筑的主控制箱，之后拆箱才分得清是哪一栋。
+            common.cn.nsimu.simukraft.building.controlbox.ControlBoxRemovalSupport
+                    .onControlBoxPlaced(level, event.getPos(), event.getPlacedBlock());
         }
     }
 

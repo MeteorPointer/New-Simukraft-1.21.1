@@ -212,7 +212,9 @@ public final class PlacedBuildingMoveService {
                     building.buildingFileName(), building.displayName(), building.amount(), building.structureFileName(),
                     BuildingTransform.directionFromRotation(totalRotation).getSerializedName(), movedOrigin, building.structureAnchor(),
                     destinationBounds.min(), destinationBounds.max(), building.completedAt(), movedBlocks,
-                    building.poiDefinitions(), movedPois, building.unitDefinitions(), building.unitInstances());
+                    building.poiDefinitions(), movedPois, building.unitDefinitions(), building.unitInstances())
+                    // 控制箱跟着建筑一起搬，登记坐标要按同一次旋转平移过去，否则搬完就找不到主箱。
+                    .withControlBox(building.controlBoxPos() == null ? null : transform.apply(building.controlBoxPos()));
             syncMovedPois(level, moved, transform);
             moved = rebuildMovedUnitInstances(level, moved)
                     .withDistrictId(common.cn.nsimu.simukraft.city.DistrictOwnershipSync.districtAt(level, moved.worldOrigin(), moved.cityId()));
@@ -501,7 +503,8 @@ public final class PlacedBuildingMoveService {
                 building.buildingFileName(), building.displayName(), building.amount(), building.structureFileName(),
                 building.facing(), building.worldOrigin(), building.structureAnchor(), building.minPos(), building.maxPos(),
                 building.completedAt(), building.blocks(), building.poiDefinitions(), building.poiInstances(),
-                building.unitDefinitions(), unitInstances).withDistrictId(building.districtId());
+                building.unitDefinitions(), unitInstances)
+                .withDistrictId(building.districtId()).withControlBox(building.controlBoxPos());
     }
 
     /**

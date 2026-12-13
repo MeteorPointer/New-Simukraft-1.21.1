@@ -3,6 +3,7 @@ package common.cn.nsimu.simukraft.exchange;
 import common.cn.nsimu.simukraft.building.PlacedBuildingRecord;
 import common.cn.nsimu.simukraft.building.PlacedBuildingService;
 import common.cn.nsimu.simukraft.building.PublicBuildingTypes;
+import common.cn.nsimu.simukraft.building.controlbox.ControlBoxRemovalSupport;
 import common.cn.nsimu.simukraft.citizen.CitizenData;
 import common.cn.nsimu.simukraft.job.CitizenEmploymentService;
 import common.cn.nsimu.simukraft.registry.ModBlocks;
@@ -26,8 +27,11 @@ public final class ExchangeControlBoxService {
         if (!isExchangeControlBox(level, boxPos)) {
             return null;
         }
-        PlacedBuildingRecord building = PlacedBuildingService.findByContainedPos(level, boxPos);
-        return PublicBuildingTypes.isExchange(building) ? building : null;
+        // 交易所可能和别的公共建筑重叠，按登记过的主控制箱坐标定归属。
+        return ControlBoxRemovalSupport.resolveOwner(boxPos,
+                PlacedBuildingService.findAllContainedPos(level, boxPos).stream()
+                        .filter(PublicBuildingTypes::isExchange)
+                        .toList());
     }
 
     /**
@@ -55,9 +59,8 @@ public final class ExchangeControlBoxService {
         CitizenEmploymentService.fireAssigned(level,
                 CitizenEmploymentService.workplaceId(HIRE_SOURCE_TYPE, HIRE_ROLE, boxPos),
                 HIRE_SOURCE_TYPE, HIRE_ROLE, boxPos, "exchange_control_box_removed");
-        if (building != null) {
-            PlacedBuildingService.unregister(level, building.buildingId());
-        }
+        // 楼里还有别的交易所控制箱就只清本箱数据，最后一个才注销整栋登记。
+        ControlBoxRemovalSupport.settle(level, boxPos, building, ModBlocks.EXCHANGE_CONTROL_BOX.get());
     }
 
     /**

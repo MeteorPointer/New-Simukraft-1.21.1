@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 规划师工作服务：执行清除/填充/替换任务。设计对齐 {@link common.cn.nsimu.simukraft.building.BuilderConstructionService}：
- * 规划师待在建筑盒处工作，按等级换算速度每 tick 处理少量方块；材料/掉落走紧贴建筑盒六个面的箱子；
+ * 规划师待在建筑盒处工作，按等级换算速度每 tick 处理少量方块；材料/掉落走紧贴建筑盒六个面的箱子（含箱子塔）；
  * 金钱在建任务时已一次性预扣。任务进 SQLite，可恢复。
  */
 

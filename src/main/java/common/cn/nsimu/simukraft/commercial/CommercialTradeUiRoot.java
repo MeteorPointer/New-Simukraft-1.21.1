@@ -73,6 +73,13 @@ public final class CommercialTradeUiRoot extends UIElement {
     private static final int COST_B_X = 162;
     private static final int RESULT_X = 220;
     private static final int TRADE_SLOT_Y = 37;
+    // 单价、数量输入框：文字层背景是透明的，靠 renderFieldFrame 画的凹陷底框才看得出能输入。
+    // 高度取 11 让两行不互相压边（13 高时 56..69 和 68..81 会重叠 1 像素）。
+    private static final int FIELD_X = 168;
+    private static final int FIELD_WIDTH = 48;
+    private static final int FIELD_HEIGHT = 11;
+    private static final int PRICE_FIELD_Y = 57;
+    private static final int QUANTITY_FIELD_Y = 69;
     private static final int INVENTORY_X = 108;
     private static final int INVENTORY_Y = 84;
     private static final int SLOT_SIZE = 18;
@@ -555,11 +562,29 @@ public final class CommercialTradeUiRoot extends UIElement {
             return;
         }
         if (activeTab != CommercialTradeOfferTab.BARTER) {
+            renderFieldFrame(guiContext, left + FIELD_X, top + PRICE_FIELD_Y);
             guiContext.graphics.drawString(font, Component.translatable("gui.simukraft.global_market.price"), left + 136, top + 58, MUTED_COLOR, false);
         }
+        renderFieldFrame(guiContext, left + FIELD_X, top + QUANTITY_FIELD_Y);
         guiContext.graphics.drawString(font, Component.translatable("gui.simukraft.global_market.quantity"), left + 136, top + 70, MUTED_COLOR, false);
         renderActionIcon(guiContext, left + LIST_ICON_X, top + ACTION_ICON_Y, new ItemStack(Items.CHEST), true);
         renderActionIcon(guiContext, left + UNLIST_ICON_X, top + ACTION_ICON_Y, new ItemStack(Items.BARRIER), canUnlistSelected());
+    }
+
+    /**
+     * renderFieldFrame: 给单价、数量画凹陷的输入框底。文本框自身的背景和聚焦框都是空的，
+     * 少了这一层，数字看起来只是面板上的普通文字，玩家不知道点进去能改。
+     * 上左压深色、下右压浅色，和原版输入框的凹槽方向一致。
+     */
+    @OnlyIn(Dist.CLIENT)
+    private static void renderFieldFrame(GUIContext guiContext, int x, int y) {
+        boolean hovered = inside(guiContext.mouseX, guiContext.mouseY, x, y, FIELD_WIDTH, FIELD_HEIGHT);
+        guiContext.graphics.fill(x, y, x + FIELD_WIDTH, y + FIELD_HEIGHT, 0xFF000000);
+        int edge = hovered ? 0xFF7A7A7A : 0xFF373737;
+        guiContext.graphics.fill(x, y, x + FIELD_WIDTH, y + 1, edge);
+        guiContext.graphics.fill(x, y, x + 1, y + FIELD_HEIGHT, edge);
+        guiContext.graphics.fill(x + FIELD_WIDTH - 1, y, x + FIELD_WIDTH, y + FIELD_HEIGHT, 0xFFA0A0A0);
+        guiContext.graphics.fill(x, y + FIELD_HEIGHT - 1, x + FIELD_WIDTH, y + FIELD_HEIGHT, 0xFFA0A0A0);
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -1155,9 +1180,9 @@ public final class CommercialTradeUiRoot extends UIElement {
     }
 
     private TextField priceField() {
-        TextField field = RecipeBookSearchUi.createField(168, contentY(56), 48, 13, priceText, text -> priceText = text);
-        field.textFieldStyle(style -> style.textColor(0xFF2A2A2A)
-                .cursorColor(0xFF2A2A2A)
+        TextField field = RecipeBookSearchUi.createField(FIELD_X, contentY(PRICE_FIELD_Y), FIELD_WIDTH, FIELD_HEIGHT, priceText, text -> priceText = text);
+        field.textFieldStyle(style -> style.textColor(0xFFFFFFFF)
+                .cursorColor(0xFFFFFFFF)
                 .textShadow(false)
                 .fontSize(9.0F)
                 .placeholder(Component.translatable("gui.simukraft.global_market.price"))
@@ -1166,9 +1191,9 @@ public final class CommercialTradeUiRoot extends UIElement {
     }
 
     private TextField quantityField() {
-        TextField field = RecipeBookSearchUi.createField(168, contentY(68), 48, 13, quantityText, text -> quantityText = text);
-        field.textFieldStyle(style -> style.textColor(0xFF2A2A2A)
-                .cursorColor(0xFF2A2A2A)
+        TextField field = RecipeBookSearchUi.createField(FIELD_X, contentY(QUANTITY_FIELD_Y), FIELD_WIDTH, FIELD_HEIGHT, quantityText, text -> quantityText = text);
+        field.textFieldStyle(style -> style.textColor(0xFFFFFFFF)
+                .cursorColor(0xFFFFFFFF)
                 .textShadow(false)
                 .fontSize(9.0F)
                 .placeholder(Component.translatable("gui.simukraft.global_market.quantity"))

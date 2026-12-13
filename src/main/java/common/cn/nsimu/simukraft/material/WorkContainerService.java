@@ -15,10 +15,24 @@ import java.util.Set;
 
 
 public final class WorkContainerService {
+    /**
+     * MAX_VERTICAL_STACK: 向上追一层箱子塔最多走几格。
+     * <p>只是防死循环的护栏，实际会停在上方第一个非容器方块处。
+     */
+    private static final int MAX_VERTICAL_STACK = 32;
+
     private WorkContainerService() {
     }
 
-    // adjacentContainers: 收集工作方块六面紧贴容器，并规范化大箱子坐标去重。
+    /**
+     * adjacentContainers: 收集工作方块六面紧贴的容器，并顺着每个容器向上把箱子塔一并收进来。
+     *
+     * <p>箱子可以竖直叠成塔。塔的第二层以上与工作方块是斜对角关系，只扫六面永远扫不到，
+     * 于是"在旁边的箱子上再叠一个箱子"就变成了一个看不见的仓库——玩家看到的是自己的箱子没被算进去。
+     *
+     * <p><b>只向上延伸，不向水平方向延伸。</b>横向摆开的一排箱子是各自独立的储物单元，
+     * 顺着它们继续往外走会把整面墙的箱子都算成同一个工作台，那是另一种"看不见的越权"。
+     */
     public static List<BlockPos> adjacentContainers(ServerLevel level, BlockPos workBlockPos) {
         if (level == null || workBlockPos == null) {
             return List.of();
@@ -27,10 +41,28 @@ public final class WorkContainerService {
         for (Direction direction : Direction.values()) {
             BlockPos candidate = workBlockPos.relative(direction);
             if (GenericContainerAccess.isContainer(level, candidate)) {
-                positions.add(GenericContainerAccess.canonicalContainerPos(level, candidate));
+                collectWithVerticalStack(level, candidate, positions);
             }
         }
         return List.copyOf(positions);
+    }
+
+    /**
+     * collectWithVerticalStack: 收下一个容器，并沿 Y 轴向上继续收同一摞的容器。
+     *
+     * <p>从<b>原始</b>坐标往上走而不是从规范化坐标走：大箱子的两个半边都要各自向上探，
+     * 否则上层只有半边能被收进来。
+     */
+    private static void collectWithVerticalStack(ServerLevel level, BlockPos bottom, Set<BlockPos> positions) {
+        positions.add(GenericContainerAccess.canonicalContainerPos(level, bottom));
+        BlockPos cursor = bottom.above();
+        for (int step = 0; step < MAX_VERTICAL_STACK; step++) {
+            if (!GenericContainerAccess.isContainer(level, cursor)) {
+                return;
+            }
+            positions.add(GenericContainerAccess.canonicalContainerPos(level, cursor));
+            cursor = cursor.above();
+        }
     }
 
     // orderedAdjacentContainers: 将玩家选中的容器排在首位，其它相邻容器作为备用。

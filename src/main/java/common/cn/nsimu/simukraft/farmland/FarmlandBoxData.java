@@ -5,7 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 
 /**
  * 单个农田盒的可持久化配置：作物、作业区域、是否运行。
- * 仓储箱不再手动绑定，由 {@link FarmlandBoxService} 在运行时自动检测紧贴六个面的容器。
+ * 仓储箱不再手动绑定，由 {@link FarmlandBoxService} 在运行时自动检测紧贴六个面的容器（含它们上方叠起来的箱子塔）。
  * 城市归属、FARMLAND POI、农民雇佣由既有系统(放置事件 / POI / 雇佣)负责，这里不重复存。
  */
 

@@ -6,10 +6,10 @@ import common.cn.nsimu.simukraft.city.CityService;
 import common.cn.nsimu.simukraft.job.CitizenEmploymentService;
 import common.cn.nsimu.simukraft.job.CityJobType;
 import common.cn.nsimu.simukraft.material.GenericContainerAccess;
+import common.cn.nsimu.simukraft.material.WorkContainerService;
 import common.cn.nsimu.simukraft.network.toast.InfoToastService;
 import common.cn.nsimu.simukraft.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -66,15 +66,12 @@ final class PlannerNetworkValidation {
         return maxHorizontal <= MAX_HORIZONTAL_DISTANCE_FROM_BOX && maxVertical <= MAX_VERTICAL_DISTANCE_FROM_BOX;
     }
 
+    /**
+     * adjacentContainers: 建筑盒周围可用的容器，含紧贴容器向上的箱子塔。
+     * <p>规则统一在 {@link WorkContainerService#adjacentContainers}，这里不再维护第二份。
+     */
     static Set<BlockPos> adjacentContainers(ServerLevel level, BlockPos boxPos) {
-        Set<BlockPos> positions = new LinkedHashSet<>();
-        for (Direction direction : Direction.values()) {
-            BlockPos candidate = boxPos.relative(direction);
-            if (level.isLoaded(candidate) && GenericContainerAccess.isContainer(level, candidate)) {
-                positions.add(GenericContainerAccess.canonicalContainerPos(level, candidate));
-            }
-        }
-        return positions;
+        return new LinkedHashSet<>(WorkContainerService.adjacentContainers(level, boxPos));
     }
 
     @Nullable

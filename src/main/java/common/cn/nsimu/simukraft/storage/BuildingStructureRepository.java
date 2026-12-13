@@ -9,6 +9,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.*;
 
 /**
@@ -21,11 +22,13 @@ import java.util.*;
 public final class BuildingStructureRepository {
     private static final String CATALOG_COLUMNS = "building_id, city_id, district_id, dimension_id, category, building_file_name, "
             + "display_name, amount, structure_file_name, facing, origin_x, origin_y, origin_z, anchor_x, anchor_y, "
-            + "anchor_z, min_x, min_y, min_z, max_x, max_y, max_z, completed_at, block_count";
+            + "anchor_z, min_x, min_y, min_z, max_x, max_y, max_z, completed_at, block_count, "
+            + "control_box_x, control_box_y, control_box_z";
     private static final String UPSERT_SQL = "INSERT INTO placed_buildings(building_id, city_id, district_id, dimension_id, category, "
             + "building_file_name, display_name, amount, structure_file_name, facing, origin_x, origin_y, origin_z, "
             + "anchor_x, anchor_y, anchor_z, min_x, min_y, min_z, max_x, max_y, max_z, completed_at, blocks_format, "
-            + "blocks_payload, block_count) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            + "blocks_payload, block_count, control_box_x, control_box_y, control_box_z) "
+            + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             + "ON CONFLICT(building_id) DO UPDATE SET city_id = excluded.city_id, district_id = excluded.district_id, dimension_id = excluded.dimension_id, "
             + "category = excluded.category, building_file_name = excluded.building_file_name, display_name = excluded.display_name, "
             + "amount = excluded.amount, structure_file_name = excluded.structure_file_name, facing = excluded.facing, "
@@ -33,7 +36,8 @@ public final class BuildingStructureRepository {
             + "anchor_x = excluded.anchor_x, anchor_y = excluded.anchor_y, anchor_z = excluded.anchor_z, "
             + "min_x = excluded.min_x, min_y = excluded.min_y, min_z = excluded.min_z, max_x = excluded.max_x, "
             + "max_y = excluded.max_y, max_z = excluded.max_z, completed_at = excluded.completed_at, "
-            + "blocks_format = excluded.blocks_format, blocks_payload = excluded.blocks_payload, block_count = excluded.block_count";
+            + "blocks_format = excluded.blocks_format, blocks_payload = excluded.blocks_payload, block_count = excluded.block_count, "
+            + "control_box_x = excluded.control_box_x, control_box_y = excluded.control_box_y, control_box_z = excluded.control_box_z";
 
     private final BuildingStructureSqliteDatabase database;
 
@@ -108,7 +112,8 @@ public final class BuildingStructureRepository {
                                     List.copyOf(poiDefsByBuilding.getOrDefault(buildingId, List.of())),
                                     List.copyOf(poiInstancesByBuilding.getOrDefault(buildingId, List.of())),
                                     List.of(),
-                                    List.of()
+                                    List.of(),
+                                    nullableBlockPos(resultSet, "control_box_x", "control_box_y", "control_box_z")
                             ));
                         } catch (RuntimeException exception) {
                             SimuKraft.LOGGER.warn("Skipping corrupted placed building row (building_id={})", buildingIdText, exception);
@@ -245,6 +250,17 @@ public final class BuildingStructureRepository {
             buildingStatement.setInt(24, BuildingVoxelCodec.FORMAT_V1);
             buildingStatement.setBytes(25, payload);
             buildingStatement.setInt(26, BuildingVoxelCodec.solidCount(blocks));
+            // 主控制箱坐标允许为空：旧存档没有这一列，拆箱时退回按包围盒判定。
+            BlockPos controlBoxPos = record.controlBoxPos();
+            if (controlBoxPos == null) {
+                buildingStatement.setNull(27, Types.INTEGER);
+                buildingStatement.setNull(28, Types.INTEGER);
+                buildingStatement.setNull(29, Types.INTEGER);
+            } else {
+                buildingStatement.setInt(27, controlBoxPos.getX());
+                buildingStatement.setInt(28, controlBoxPos.getY());
+                buildingStatement.setInt(29, controlBoxPos.getZ());
+            }
             buildingStatement.executeUpdate();
 
             deletePois.setString(1, record.buildingId().toString());
@@ -266,6 +282,18 @@ public final class BuildingStructureRepository {
 
     private static UUID nullableUuid(String value) {
         return value == null || value.isBlank() ? null : UUID.fromString(value);
+    }
+
+    /**
+     * nullableBlockPos: 三列整数拼成一个坐标；任一列为 NULL 时整体返回 null。
+     * <p>{@link ResultSet#getInt} 遇 NULL 返回 0，必须先看 {@link ResultSet#wasNull()} 才判断得出来。
+     */
+    private static BlockPos nullableBlockPos(ResultSet resultSet, String xColumn, String yColumn, String zColumn) throws SQLException {
+        int x = resultSet.getInt(xColumn);
+        if (resultSet.wasNull()) {
+            return null;
+        }
+        return new BlockPos(x, resultSet.getInt(yColumn), resultSet.getInt(zColumn));
     }
 
     private static String resolveAmount(String storedAmount, String category, String buildingFileName) {

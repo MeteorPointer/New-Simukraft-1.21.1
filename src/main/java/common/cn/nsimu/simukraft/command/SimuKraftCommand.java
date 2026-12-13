@@ -8,6 +8,9 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import common.cn.nsimu.simukraft.building.BuildingBuiltinResourceService;
 import common.cn.nsimu.simukraft.building.BuildingCatalog;
 import common.cn.nsimu.simukraft.building.BuildingPackageCatalog;
+import common.cn.nsimu.simukraft.building.PlacedBuildingRecord;
+import common.cn.nsimu.simukraft.building.PlacedBuildingService;
+import common.cn.nsimu.simukraft.building.controlbox.ControlBoxRemovalSupport;
 import common.cn.nsimu.simukraft.citizen.*;
 import common.cn.nsimu.simukraft.city.*;
 import common.cn.nsimu.simukraft.city.poi.CityPoiData;
@@ -60,6 +63,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -89,6 +94,11 @@ public final class SimuKraftCommand {
         root.then(Commands.literal("storage")
                 .requires(source -> source.hasPermission(2))
                 .executes(context -> storageStats(context.getSource())));
+        // 控制箱与建筑登记的绑定丢了（老存档没有主箱坐标、或拆箱逻辑出过岔子）时的手动修复入口。
+        root.then(Commands.literal("building")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("relink")
+                        .executes(context -> relinkBuilding(context.getSource()))));
         root.then(Commands.literal("finance")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("test")
@@ -1218,6 +1228,72 @@ public final class SimuKraftCommand {
                 fromPlayer.getGameProfile().getName(),
                 toPlayer.getGameProfile().getName()), true);
         return Command.SINGLE_SUCCESS;
+    }
+
+    /**
+     * relinkBuilding: 把玩家准星指着的控制箱重新登记为所在建筑的主控制箱。
+     *
+     * <p>老存档没有 {@code control_box_x/y/z}，拆箱时只能按包围盒判定归属；万一登记已经被误删，
+     * 这条命令是唯一的补救入口——先 {@code /simukraft reload buildings} 之类的手段让建筑回来是不行的，
+     * 所以它只负责"把已有登记和箱子重新对上"，不负责重建登记。
+     *
+     * <p>重叠建筑取包围盒体积最小的那一栋：体积小意味着更"贴身"，通常是玩家真正站在里面的那栋。
+     */
+    private static int relinkBuilding(CommandSourceStack source) {
+        ServerLevel level = source.getLevel();
+        BlockPos boxPos = resolveTargetedControlBox(source);
+        if (boxPos == null) {
+            source.sendFailure(Component.translatable("message.simukraft.command.building_relink.no_target"));
+            return 0;
+        }
+        List<PlacedBuildingRecord> candidates = PlacedBuildingService.findAllContainedPos(level, boxPos);
+        if (candidates.isEmpty()) {
+            source.sendFailure(Component.translatable("message.simukraft.command.building_relink.no_building",
+                    boxPos.toShortString()));
+            return 0;
+        }
+        PlacedBuildingRecord target = candidates.stream()
+                .min(java.util.Comparator.comparingLong(SimuKraftCommand::buildingVolume))
+                .orElse(candidates.getFirst());
+        if (boxPos.equals(target.controlBoxPos())) {
+            source.sendSuccess(() -> Component.translatable("message.simukraft.command.building_relink.already",
+                    BuildingCatalog.localizedDisplayName(target)), false);
+            return Command.SINGLE_SUCCESS;
+        }
+        PlacedBuildingService.register(level, target.withControlBox(boxPos));
+        source.sendSuccess(() -> Component.translatable("message.simukraft.command.building_relink.success",
+                BuildingCatalog.localizedDisplayName(target), boxPos.toShortString()), true);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /**
+     * resolveTargetedControlBox: 取准星指向的控制箱；没有准星（命令方块）时退回执行位置脚下的方块。
+     */
+    private static BlockPos resolveTargetedControlBox(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player != null) {
+            if (player.pick(6.0D, 0.0F, false) instanceof BlockHitResult hit
+                    && hit.getType() == HitResult.Type.BLOCK
+                    && ControlBoxRemovalSupport.isControlBoxBlock(player.level().getBlockState(hit.getBlockPos()))) {
+                return hit.getBlockPos().immutable();
+            }
+        }
+        BlockPos standing = BlockPos.containing(source.getPosition());
+        return ControlBoxRemovalSupport.isControlBoxBlock(source.getLevel().getBlockState(standing))
+                ? standing
+                : null;
+    }
+
+    private static long buildingVolume(PlacedBuildingRecord building) {
+        BlockPos min = building.minPos();
+        BlockPos max = building.maxPos();
+        if (min == null || max == null) {
+            return Long.MAX_VALUE;
+        }
+        long width = Math.abs((long) max.getX() - min.getX()) + 1L;
+        long height = Math.abs((long) max.getY() - min.getY()) + 1L;
+        long depth = Math.abs((long) max.getZ() - min.getZ()) + 1L;
+        return width * height * depth;
     }
 
     // 同一城市的在线成员都需要马上看到新余额。

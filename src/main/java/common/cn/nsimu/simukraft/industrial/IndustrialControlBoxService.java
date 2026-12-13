@@ -4,6 +4,7 @@ import common.cn.nsimu.simukraft.building.BuildingCatalog;
 import common.cn.nsimu.simukraft.building.BuildingIntegrityService;
 import common.cn.nsimu.simukraft.building.PlacedBuildingRecord;
 import common.cn.nsimu.simukraft.building.PlacedBuildingService;
+import common.cn.nsimu.simukraft.building.controlbox.ControlBoxRemovalSupport;
 import common.cn.nsimu.simukraft.citizen.CitizenData;
 import common.cn.nsimu.simukraft.citizen.CitizenService;
 import common.cn.nsimu.simukraft.citizen.CitizenVoiceService;
@@ -196,15 +197,15 @@ public final class IndustrialControlBoxService {
         PlacedBuildingRecord building = resolveBuilding(level, boxPos);
         fireWorker(level, boxPos);
         IndustrialBoxManager.get(level).remove(boxPos);
-        if (building != null) {
-            PlacedBuildingService.unregister(level, building.buildingId());
-        }
+        // 楼里可能放了不止一个工业控制箱：还有同类箱子就只清本箱数据，最后一个才注销整栋登记。
+        ControlBoxRemovalSupport.settle(level, boxPos, building, ModBlocks.INDUSTRIAL_CONTROL_BOX.get());
     }
 
     public static PlacedBuildingRecord resolveBuilding(ServerLevel level, BlockPos boxPos) {
         if (level == null || boxPos == null) {
             return null;
         }
+        List<PlacedBuildingRecord> candidates = new ArrayList<>();
         for (PlacedBuildingRecord record : PlacedBuildingService.getBuildings(level)) {
             if (!isIndustrialCategory(record.category()) || !inside(record, boxPos)) {
                 continue;
@@ -213,10 +214,10 @@ public final class IndustrialControlBoxService {
                     .map(BuildingCatalog.BuildingDefinition::isDrillingPlatform)
                     .orElse(false);
             if (!drillingPlatform) {
-                return record;
+                candidates.add(record);
             }
         }
-        return null;
+        return ControlBoxRemovalSupport.resolveOwner(boxPos, candidates);
     }
 
     /**

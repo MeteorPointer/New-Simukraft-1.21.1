@@ -347,6 +347,9 @@ dependencies {
     implementation "org.xerial:sqlite-jdbc:3.46.1.0"
     implementation "com.zaxxer:HikariCP:5.1.0"
     jarJar "com.zaxxer:HikariCP:5.1.0"
+    // 输入法候选框跟随光标：Windows 的 imm32 只能走原生调用，JNA 内嵌进产物避免外部依赖。
+    implementation "net.java.dev.jna:jna:5.14.0"
+    jarJar "net.java.dev.jna:jna:5.14.0"
     implementation "curse.maven:sodium-394468:6382651"
     implementation "curse.maven:irisshaders-455508:6661598"
     compileOnly "curse.maven:xaeros-world-map-317780:8042208"

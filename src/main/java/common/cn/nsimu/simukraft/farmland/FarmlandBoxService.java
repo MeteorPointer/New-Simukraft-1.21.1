@@ -188,13 +188,14 @@ public final class FarmlandBoxService {
     }
 
     /**
-     * 自动检测仓储箱：只认紧贴农田盒六个面的容器，按固定方向顺序取第一个，其它位置一律不考虑。
+     * 自动检测仓储箱：认紧贴农田盒六个面的容器，外加它们正上方叠起来的箱子塔，按固定方向顺序取第一个。
+     * <p>横向摆开的箱子不串成一串——规则见 {@link WorkContainerService#adjacentContainers}。
      */
     public static BlockPos resolveAdjacentChest(ServerLevel level, BlockPos boxPos) {
         return WorkContainerService.firstAdjacentContainer(level, boxPos);
     }
 
-    // resolveAdjacentChests: 返回农田盒六面紧贴容器列表，农民运行时按顺序切换。
+    // resolveAdjacentChests: 返回农田盒可用的容器列表（含箱子塔），农民运行时按顺序切换。
     public static List<BlockPos> resolveAdjacentChests(ServerLevel level, BlockPos boxPos) {
         return WorkContainerService.adjacentContainers(level, boxPos);
     }

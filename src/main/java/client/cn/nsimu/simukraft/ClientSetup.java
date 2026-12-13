@@ -130,7 +130,15 @@ public final class ClientSetup {
 
     @SubscribeEvent
     public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
-        if (!SponsorEdition.isEnabled()) return;
+        // /quit 对公开版和赞助版都开放：只置停止标志，交给 Main 的收尾流程走
+        // destroy() → disconnect()，那里会等集成服务端存盘关服后再 System.exit(0)。
+        event.getDispatcher().register(Commands.literal("quit").executes(context -> {
+            Minecraft.getInstance().stop();
+            return 1;
+        }));
+        if (!SponsorEdition.isEnabled()) {
+            return;
+        }
         event.getDispatcher().register(Commands.literal("nsuk")
                 .then(Commands.literal("auth").executes(context -> {
                     Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(
