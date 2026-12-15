@@ -192,6 +192,28 @@ final class SponsorSecretProtector {
             if (matcher.find()) return "macos:" + matcher.group(1);
             throw new IllegalStateException("macOS IOPlatformUUID is unavailable");
         }
+        if (WINDOWS) {
+            Process process = new ProcessBuilder(
+                    "reg",
+                    "query",
+                    "HKLM\\SOFTWARE\\Microsoft\\Cryptography",
+                    "/v",
+                    "MachineGuid",
+                    "/reg:64"
+            )
+                    .redirectErrorStream(true)
+                    .start();
+            if (!process.waitFor(3, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new IllegalStateException("Timed out reading Windows MachineGuid");
+            }
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            Matcher matcher = Pattern.compile(
+                    "MachineGuid\\s+REG_SZ\\s+([A-Fa-f0-9-]{16,})"
+            ).matcher(output);
+            if (matcher.find()) return "windows:" + matcher.group(1);
+            throw new IllegalStateException("Windows MachineGuid is unavailable");
+        }
         throw new IllegalStateException("Unsupported operating system");
     }
 }
